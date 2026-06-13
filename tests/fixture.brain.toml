@@ -1,0 +1,27 @@
+# Fixture brain.toml for persona-deploy-jocelyn tests.
+# Has minimal [persona] section with NO safety fields (forbidden_terms, redline, introduction).
+# This mirrors a "pre-deployment" state of the live config.
+
+default_model = "sonnet"
+api_key_env = "WM_ANTHROPIC_API_KEY"
+child_lock = false
+default_tier = "local-3b"
+local_endpoint = "http://127.0.0.1:11434/v1"
+history_turns = 6
+
+[persona]
+self_name = "wintermute"
+register = "warm-elder"
+addresses_user = true
+max_sentences = 3
+wake_word = "hey wintermute"
+
+[routing]
+local_model = "qwen2.5:3b"
+cloud_model = "sonnet"
+ollama_endpoint = "http://localhost:11434"
+ollama_keep_alive = "-1"
+cloud_timeout_ms = 6000
+reachability_ttl_s = 30
+command_max_words = 6
+prefer = "cloud-only"
