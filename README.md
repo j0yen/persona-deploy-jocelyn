@@ -1,74 +1,67 @@
 # persona-deploy-jocelyn
 
-Idempotent installer for the **Jocelyn elder-companion persona** on wintermute.
+Installs the Jocelyn elder-companion persona into a live wintermute `brain.toml` — reversibly, and idempotently.
 
-Applies the built-in `jocelyn` persona profile to `~/.config/wintermute/brain.toml`,
-sets the assistant's chosen name and wake word, activates redline enforcement, and
-restarts wm-brain — all reversibly.
+wintermute-brain v0.22.0 shipped every piece of the elder persona: the forbidden-term list, redline enforcement, the warm-elder register, the name-ceremony introduction. None of it was ever written into a running config. The profile existed; the deployment didn't. This is that step — it applies the `jocelyn` profile, sets the assistant's name and wake word, turns on the redline, and restarts the daemon, with a byte-for-byte backup so any of it can be undone.
 
-## Why this exists
+## Run it
 
-Every piece of the elder persona shipped in wintermute-brain v0.22.0 (forbidden-term
-list, redline enforcement, warm-elder register, name-ceremony introduction) but none
-of it was ever *deployed* to a live config. This tool is the missing link.
+`deploy.sh` is a bash script; no build step. It defaults to a dry run — it shows you the diff and writes nothing until you pass `--execute`.
 
-## What it does
+```bash
+# Preview. Prints the profile diff and the planned overrides, writes nothing.
+./deploy.sh --self-name Clara
 
-```
-deploy.sh --self-name Clara [--wake-word "hey clara"] [--redline <phrase|off>] [--execute]
+# Apply it.
+./deploy.sh --self-name Clara --execute
 ```
 
-**Default (dry-run):** prints the planned diff and exits 0 without writing anything.
+What `--execute` does, in order:
 
-**With `--execute`:**
-1. Snapshots `brain.toml` to a timestamped backup in `~/.local/share/persona-deploy-jocelyn/`
-2. Applies the `jocelyn` profile via `wmd persona profile apply jocelyn --write`
-   (injects `forbidden_terms`, `introduction`, `register = warm-elder`)
-3. Patches `self_name`, `wake_word`, and `[persona].redline` to the chosen values
-4. Restarts `wm-brain` (unless `--no-restart`)
-5. Verifies the result with `wmd persona profile diff jocelyn`
+1. Snapshots `brain.toml` to a timestamped backup in `~/.local/share/persona-deploy-jocelyn/`.
+2. Applies the profile via `wmd persona profile apply jocelyn --write` — this injects `forbidden_terms`, the `introduction`, and the warm-elder register.
+3. Patches `self_name`, `wake_word`, and `[persona].redline` with a TOML-safe Python edit that leaves the rest of the file untouched.
+4. Restarts `wm-brain` (skip with `--no-restart`).
+5. Verifies by running `wmd persona profile diff jocelyn` — what remains should be only the name, wake word, and redline you chose.
+
+Run it twice and you get the same file: the patch replaces keys in place rather than appending.
 
 ## The name decision
 
-The `jocelyn` profile sets `self_name = "jocelyn"` by default because **Jocelyn is the
-principal** (the elderly user), not what the assistant should call *itself*. Naming the
-assistant after the user conflates their identities, which is disorienting.
+The profile sets `self_name = "jocelyn"` by default, and that default is a trap. Jocelyn is the *principal* — the elderly user — not what the assistant should call itself. Naming the assistant after the user collapses two identities into one, which is exactly the confusion an elder companion should avoid. So `deploy.sh` refuses `--self-name jocelyn` unless you also pass `--allow-principal-name`.
 
-Choose a distinct companion name: **Clara, Rose, Nora, or Wren** are all good candidates.
-Pass `--self-name Clara` (or whatever name you settle on). The installer will refuse
-`--self-name jocelyn` unless you also pass `--allow-principal-name`.
-
-Open Question #1 from the persona vision (`visions/persona.md`): the right name is
-ultimately Joe's choice and should feel warm and grandmotherly to Jocelyn.
+Pick a distinct, warm companion name instead — Clara, Rose, Nora, Wren. Which one is the right one is the principal's call, not the installer's.
 
 ## Rollback
 
 ```bash
-rollback.sh
+./rollback.sh
 ```
 
-Restores the most recent timestamped backup byte-for-byte and restarts wm-brain.
-Backups live in `~/.local/share/persona-deploy-jocelyn/`.
+Restores the most recent timestamped backup byte-for-byte and restarts `wm-brain`. Backups live in `~/.local/share/persona-deploy-jocelyn/`.
 
 ## Options
 
-| Flag | Default | Description |
-|------|---------|-------------|
-| `--self-name <NAME>` | required | The name the assistant answers to |
-| `--wake-word <PHRASE>` | `hey <name>` | Voice wake phrase |
-| `--redline <phrase\|off>` | `"Let me rephrase that."` | Redline safe-phrase or `off` |
-| `--dry-run` | (default) | Print diff, write nothing |
-| `--execute` | — | Actually write config and restart daemon |
-| `--no-restart` | — | Skip wm-brain restart |
-| `--allow-principal-name` | — | Allow `--self-name jocelyn` (discouraged) |
-| `--config <path>` | `~/.config/wintermute/brain.toml` | Config path override (for tests) |
+| Flag | Default | Meaning |
+|------|---------|---------|
+| `--self-name <NAME>` | required | the name the assistant answers to |
+| `--wake-word <PHRASE>` | `hey <name>` | voice wake phrase |
+| `--redline <phrase\|off>` | `Let me rephrase that.` | redline safe-phrase, or `off` to disable |
+| `--dry-run` | default | print the diff, write nothing |
+| `--execute` | — | write the config and restart the daemon |
+| `--no-restart` | — | write the config but skip the `wm-brain` restart |
+| `--allow-principal-name` | — | permit `--self-name jocelyn` (discouraged) |
+| `--config <path>` | `~/.config/wintermute/brain.toml` | override the config path (used by the tests) |
 
 ## Requirements
 
-- `wmd` (wintermute-brain ≥ v0.22.0) on `$PATH` or at
-  `~/wintermute/wintermute-brain/target/release/wmd`
-- Python 3 (for safe TOML patching)
-- systemd user session (for wm-brain restart)
+- `wmd` (wintermute-brain ≥ v0.22.0) on `$PATH`, or at `~/wintermute/wintermute-brain/target/release/wmd`
+- Python 3 (the TOML patch is done in Python to avoid corrupting neighboring sections)
+- a systemd user session (for the `wm-brain` restart)
+
+## Where it fits
+
+The deploy half of the Jocelyn elder-persona family on wintermute. This installs the persona; `persona-deploy-doctor` watches it for drift on a schedule; `persona-redline-eval` measures whether the redline actually holds when the model is generating. Install, watch, prove.
 
 ## Tests
 
@@ -76,9 +69,8 @@ Backups live in `~/.local/share/persona-deploy-jocelyn/`.
 tests/run.sh
 ```
 
-Runs 7 test suites (20 assertions) entirely in temp dirs.
-No network required. No writes outside `/tmp`.
+Seven suites — help output, dry-run-writes-nothing, the safety fields after `--execute`, name and redline correctness, the principal-name guard, byte-for-byte rollback, and idempotency. Everything runs in temp dirs; no network, no writes outside `/tmp`.
 
 ## License
 
-MIT — Joe Yen &lt;jyen.tech@gmail.com&gt;
+MIT — Joe Yen <jyen.tech@gmail.com>
